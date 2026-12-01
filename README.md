@@ -1,3 +1,17 @@
+# MailCraft Enhanced PortableApps Builder Kit — b1r17 (Preview Source Compatibility)
+
+## b1r17: update for MailCraft v0.16.0, December 1, 2026
+
+The uploaded GitHub Actions run `logs_126126485607.zip` for upstream `v0.16.0` and builder `b1r16` passed its verified sparse checkout and source-level portable adapters. It stopped in the **compact HTML signature preview patch**, because `crates/ui-egui/src/reading/layout.rs` no longer contains the old one-line default image-placeholder layout. The upstream code now calculates a default label width and wraps labels.
+
+This revision changes only `scripts/preview_patch.py` to recognize **both explicitly audited image-placeholder variants**, selecting exactly one. Its compact preview branch applies only to `Place::Preview`, only to remote images with both declared dimensions at most 48 points; outgoing MIME, image-fetch permissions, other reading views, and Google/PIM patches remain unmodified. It verifies surrounding v0.16.0 layout structure and refuses unknown/ambiguous source changes. Tests check legacy, newer, unknown, duplicate and safety-structure scenarios with no partial writes on failure.
+
+**Verification boundary:** The original log failed before the signature image button, Google Calendar/Contacts patches, Rust compilation and packaging. This revision addresses the observed source mismatch, but has **not been compiled or live-tested against v0.16.0**. Other changes may still require guarded adjustments. The tested version uses `publish: false` to avoid releasing unverified artifacts. Keep your last known working portable installation and its Data folder backed up.
+
+Workflow defaults are now upstream `v0.16.0`, package revision `b1r17`, publish `false`. For the native Google features previously used, explicitly enable `google_calendar_contacts`, `google_two_way_edit`, and `google_native_forms` in workflow dispatch.
+
+## Prior baseline and complete instructions
+
 # MailCraft Enhanced PortableApps Builder Kit — b1r16 (Windows Cleanup Fix / Guarded Compatibility)
 
 This is a complete **GitHub Actions Windows source-builder kit**, not a precompiled MailCraft app. It is derived from the **user-confirmed working b1r14 Clean Native UI** builder. The goal is to support compatible upstream releases with fewer revisions, without silently breaking portable data, Google Calendar/Contacts, Gmail, or signature features.

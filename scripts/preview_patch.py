@@ -33,37 +33,45 @@ def patch(root: Path) -> None:
         '            remote: self.remote,\n            compact_preview: self.compact_preview,\n            frame: images::frame(ctx),'),
       (layout, '    remote: bool,\n    frame: u64,',
         '    remote: bool,\n    compact_preview: bool,\n    frame: u64,'),
-      (layout, '    let wanted = CHIP_HEIGHT + text;\n    Tile { size: vec2(wanted.min((room - padding).max(CHIP_HEIGHT)), CHIP_HEIGHT), block, padding: None, data: None, label, described, wanted }',
-        """    // A signature preview intentionally does not fetch its web images. For a tiny
-    // icon (<48px), however, a 100px-wide label placeholder makes a seven-icon
-    // layout table stack vertically. Keep the source picture's dimensions in
-    // previews, while preserving the safe, blocked-image placeholder. Normal
-    // mail reading, the actual image bytes and outgoing HTML are unchanged.
-    // Keep wide, short banners (for example 500x24) untouched. Only genuinely
-    // small images with two explicit dimensions get compact preview slots.
-    if cx.compact_preview && images::is_remote(src)
-        && asked(width).is_some_and(|w| w <= 48.0)
-        && asked(height).is_some_and(|h| h <= 48.0)
-    {
-        let slot_width = asked(width).unwrap_or(CHIP_HEIGHT).clamp(12.0, 48.0);
-        let slot_height = asked(height).unwrap_or(CHIP_HEIGHT).clamp(12.0, 48.0);
-        return Tile {
-            size: vec2(slot_width.min((room - padding).max(1.0)), slot_height),
-            block,
-            padding: None,
-            data: None,
-            label,
-            described,
-            wanted: slot_width,
-        };
-    }
-    let wanted = CHIP_HEIGHT + text;
-    Tile { size: vec2(wanted.min((room - padding).max(CHIP_HEIGHT)), CHIP_HEIGHT), block, padding: None, data: None, label, described, wanted }"""),
+      # The image-placeholder branch is selected below. MailCraft v0.16 uses a
+      # longer label/wrapping layout than v0.14 and must not be overwritten.
       (view, '                    .showing_remote(showing)\n                    .on_light_page(light)',
         '                    .showing_remote(showing)\n                    .compact_preview(matches!(place, Place::Preview))\n                    .on_light_page(light)'),
       (view, '            Laid::new(width).showing_remote(showing).on_light_page(light).sender_dark',
         '            Laid::new(width).showing_remote(showing).compact_preview(matches!(place, Place::Preview)).on_light_page(light).sender_dark'),
     ]
+    # Known, audited picture_tile variants. Both insert the same preview-only
+    # fast path, leaving the upstream normal-mail placeholder layout intact.
+    # A missing, duplicate or mixed variant is a hard stop (no partial writes).
+    old_layout = '    let wanted = CHIP_HEIGHT + text;\n    Tile { size: vec2(wanted.min((room - padding).max(CHIP_HEIGHT)), CHIP_HEIGHT), block, padding: None, data: None, label, described, wanted }'
+    wrapped_layout = '    let wanted = if label.is_empty() { CHIP_HEIGHT + text } else { (CHIP_HEIGHT + text).max(41.0) };\n    let across = wanted.min((room - padding).max(CHIP_HEIGHT));'
+    compact = "    // A signature preview intentionally does not fetch its web images. For a tiny\n    // icon (<48px), however, a 100px-wide label placeholder makes a seven-icon\n    // layout table stack vertically. Keep the source picture's dimensions in\n    // previews, while preserving the safe, blocked-image placeholder. Normal\n    // mail reading, the actual image bytes and outgoing HTML are unchanged.\n    // Keep wide, short banners (for example 500x24) untouched. Only genuinely\n    // small images with two explicit dimensions get compact preview slots.\n    if cx.compact_preview && images::is_remote(src)\n        && asked(width).is_some_and(|w| w <= 48.0)\n        && asked(height).is_some_and(|h| h <= 48.0)\n    {\n        let slot_width = asked(width).unwrap_or(CHIP_HEIGHT).clamp(12.0, 48.0);\n        let slot_height = asked(height).unwrap_or(CHIP_HEIGHT).clamp(12.0, 48.0);\n        return Tile {\n            size: vec2(slot_width.min((room - padding).max(1.0)), slot_height),\n            block,\n            padding: None,\n            data: None,\n            label,\n            described,\n            wanted: slot_width,\n        };\n    }"
+    layout_source = layout.read_text(encoding='utf-8')
+    old_count = layout_source.count(old_layout)
+    wrapped_count = layout_source.count(wrapped_layout)
+    if (old_count, wrapped_count) not in ((1, 0), (0, 1)):
+        raise RuntimeError(
+            'Refusing preview patch: unsupported or ambiguous picture_tile layout '
+            f'(legacy={old_count}, wrapped={wrapped_count}); review upstream source changes'
+        )
+    if old_count:
+        # The old branch uses a one-line default tile.
+        assert '    let wanted = CHIP_HEIGHT + text;' in old_layout
+        chosen = old_layout
+    else:
+        # v0.16.0: keep its label wrapping and image-loading safeguards.
+        # Validate surrounding structure, not just a fortuitous matching line.
+        safety = (
+            "fn picture_tile<'a>(cx: &mut Cx<'_>, block: &'a Block, room: f32, padding: f32, shown: bool)",
+            '    let asked = |v: &Option<u16>| v.map(f32::from).filter(|v| *v >= 1.0);',
+            '    let small = width.is_some_and(|w| w <= 48) || height.is_some_and(|h| h <= 48);',
+            '    let mut tall = CHIP_HEIGHT;',
+            '    Tile { size: vec2(across, tall), block, padding: None, data: None, label, described, wanted }',
+        )
+        if any(layout_source.count(fragment) != 1 for fragment in safety):
+            raise RuntimeError('Refusing preview patch: wrapped-placeholder safety structure changed')
+        chosen = wrapped_layout
+    modifications.insert(4, (layout, chosen, compact + '\n' + chosen))
     for path, before, after in modifications:
         count = path.read_text(encoding='utf-8').count(before)
         if count != 1:

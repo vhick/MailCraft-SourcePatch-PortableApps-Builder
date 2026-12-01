@@ -7,12 +7,12 @@ on:
         description: 'Stable release: latest or vX.Y.Z'
         required: true
         type: string
-        default: v0.14.0
+        default: v0.16.0
       package_revision:
-        description: 'Community builder/package revision (e.g. b1r16)'
+        description: 'Community builder/package revision (e.g. b1r17)'
         required: true
         type: string
-        default: b1r16
+        default: b1r17
       publish:
         description: 'Publish validated ZIP and installer to this builder repository'
         required: true
