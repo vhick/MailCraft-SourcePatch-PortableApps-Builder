@@ -2,7 +2,8 @@
 """b1r13: route main-window Google Calendar/People actions before MailCraft's
 local/Microsoft engine refuses read-only imported Google records.
 
-Scope: exact MailCraft v0.13.0 patched with b1r6..b1r12 in order.
+Scope: MailCraft patched with b1r6..b1r12 in order; known legacy and
+v0.16.0 central command layouts.
 Fail-closed: check all anchors before writing any file. No broad rights changes.
 """
 from pathlib import Path
@@ -45,18 +46,25 @@ def plan(source:Path):
 
     # Executed ribbon, card, context menu and shortcut commands pass through
     # here. b1r12 only patched the *form* Delete buttons and missed this path.
-    main=once(main,
-        '''        let before: Vec<u64> = self.session.all_composing().map(|c| c.id).collect();
-        let r = self.session.run(id, &params);''',
-        '''        // b1r13: Google items must never fall through to the old read-only
+    old = """        let before: Vec<u64> = self.session.all_composing().map(|c| c.id).collect();
+        let r = self.session.run(id, &params);"""
+    new = """        let before: Vec<u64> = self.session.all_composing().map(|c| c.id).collect();
+        let signature_change = signature_files::before_command(self, id, &params);
+        signature_files::prepare(self);
+        let r = self.session.run(id, &params);"""
+    counts=(main.count(old),main.count(new))
+    if counts not in ((1,0),(0,1)):
+        raise RuntimeError(f'b1r13 central command execution bridge: expected one anchor, legacy/folder counts {counts}; STOP')
+    anchor=old if counts==(1,0) else new
+    # Keep the upstream file-signature lifecycle intact for all other commands.
+    bridge="""        // b1r13: Google items must never fall through to the old read-only
         // engine. This intercepts the ribbon, contact-card, context menu and
         // keyboard actions as well as commands originating in an editor.
         if let Some(r) = self.google_pim_main_action(id, &params) {
             return r;
         }
-        let before: Vec<u64> = self.session.all_composing().map(|c| c.id).collect();
-        let r = self.session.run(id, &params);''',
-        'central command execution bridge')
+"""
+    main=once(main,anchor,bridge+anchor,'central command execution bridge')
 
     extra=(ROOT/'patches/b1r13_main_google_actions.rs').read_text(encoding='utf-8')
     if 'b1r13: route main-window' in pim:

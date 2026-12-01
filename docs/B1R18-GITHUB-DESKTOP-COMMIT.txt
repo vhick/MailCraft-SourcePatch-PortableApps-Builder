@@ -1,0 +1,10 @@
+Summary:
+b1r18: adapt native contact forms and command routing to v0.16.0
+
+Description:
+- Support the legacy and v0.16.0 native contact form layouts.
+- Preserve local/Microsoft/JMAP folder selection and explicit Google routing.
+- Prevent stale Google destinations from falling back to local creation.
+- Adapt the main-action hook while retaining upstream file-signature handling.
+- Retain fail-closed source checks, Google sync and native CRUD patches.
+- Add fixture regression tests; require Windows and live integration validation before publishing.
